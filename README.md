@@ -33,7 +33,7 @@ An offline Sand Cone Field Density Test calculator designed for civil engineerin
 
 - Platform: Android
 - Category: Civil Engineering
-- [Download APK](https://drive.google.com/file/d/1pfBmaiHFa2_1s1471nV9opbD_p_WuLFt/view?usp=drivesdk)
+- [Download APK](https://github.com/Onesmo3/FDTCalculator/releases/download/v1.0.3/FDT-Kotlin-debug.apk)
 - [View Source Code](https://github.com/Onesmo3/FDTCalculator)
 
 ### 2. Salary Calculator
@@ -41,30 +41,32 @@ An Android application designed to calculate salary estimates using Tanzania-rel
 
 - Platform: Android
 - Category: Finance & Productivity
-- [Download APK](https://drive.google.com/file/d/1A5WQy_G2CgaFk5lJ-83B8U-H1wg8xvQA/view?usp=drivesdk)
-- [Find on GitHub](https://github.com/Onesmo3?tab=repositories)
+- [Download APK](https://github.com/Onesmo3/MshaharaCalculator/releases/latest/download/MshaharaCalculator.apk)
+- [View Source Code](https://github.com/Onesmo3/MshaharaCalculator)
 
 ### 3. ToDoList
 A task-management application designed to help users organise activities and manage everyday tasks.
 
 - Platform: Android
 - Category: Productivity
-- [Download APK](https://drive.google.com/file/d/1IDmyuLoMqn1oRq9Y16sAUbTruL3OjY_b/view?usp=drivesdk)
-- [Find on GitHub](https://github.com/Onesmo3?tab=repositories)
+- [Download APK](https://github.com/Onesmo3/ToDoList/releases/latest/download/app-debug.apk)
+- [View Source Code](https://github.com/Onesmo3/ToDoList)
 
 ### 4. MDDCalc
 A calculator application developed to support soil compaction and Maximum Dry Density (MDD) workflows.
 
 - Platform: Android
 - Category: Civil Engineering
-- [Download APK](https://drive.google.com/file/d/1bcKDc5vq7shc47YhtPxCBYrmg8pyQi-m/view?usp=drivesdk)
+- [Download APK](https://github.com/Onesmo3/MDDOMCApp/releases/latest/download/MDDOMCApp.apk)
+- [View Source Code](https://github.com/Onesmo3/MDDOMCApp)
 
 ### 5. Live TV
 An Android live-TV player application that uses playlist sources to access available streams.
 
 - Platform: Android
 - Category: Media
-- [Download APK](https://drive.google.com/file/d/1sD_qbrTBcD0KZuTK9-Yahp0u1bMCgnyg/view?usp=drivesdk)
+- [Download APK](https://github.com/Onesmo3/LiveTV/releases/latest/download/LiveTV.apk)
+- [View Source Code](https://github.com/Onesmo3/LiveTV)
 
 *Channel availability depends on playlist sources, stream availability and device compatibility.*
 
@@ -102,7 +104,7 @@ Practical civil engineering laboratory calculators and quality-control utilities
 | Browser localStorage | Saving lab sheets on the device |
 | GitHub | Source-code hosting |
 | GitHub Pages | Website deployment |
-| Google Drive | APK distribution |
+| GitHub Releases | APK distribution |
 
 ## 📁 Repository Structure
 
