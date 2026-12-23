@@ -68,10 +68,13 @@ section{padding:56px 0}
 .contact h2{font:800 clamp(1.6rem,3.4vw,2.2rem)/1.1 var(--display);letter-spacing:-.025em;margin:0 0 6px}
 .contact p{margin:0;max-width:34rem;opacity:.85}
 .contact .btn{background:var(--orange-ink);color:#fff;white-space:nowrap}
+.contact-email{font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.contact-email:hover{opacity:1;text-decoration-thickness:2px}
+.contact-actions{display:flex;gap:12px;flex-wrap:wrap;justify-content:flex-end}
 [data-theme="light"] .contact .btn{background:#0a2540}
 
-footer{padding:30px 0 46px;color:var(--muted);font-size:.9rem}
-.foot{display:flex;justify-content:space-between;gap:10px 24px;flex-wrap:wrap;border-top:1px dashed var(--line);padding-top:22px}
+/* footer ni fixed bottom (shared.css); home hubadilishi rangi tu */
+footer{color:var(--muted);font-size:.9rem}
 
 /* ---------- page-load reveal (hero only) ---------- */
 @media (prefers-reduced-motion:no-preference){
@@ -112,6 +115,6 @@ footer{padding:30px 0 46px;color:var(--muted);font-size:.9rem}
   .dl{flex:1;justify-content:center;padding:13px 16px}
   .panel{padding:24px}
   .contact{flex-direction:column;align-items:stretch;padding:26px}
+  .contact-actions{width:100%;flex-direction:column}
   .contact .btn{width:100%}
-  .foot{flex-direction:column}
 }

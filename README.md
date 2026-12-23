@@ -211,6 +211,7 @@ Founder & Developer — MbiseCAD
 
 - Website: https://onesmo3.github.io
 - GitHub: https://github.com/Onesmo3
+- Email: mbisecad@proton.me
 
 ---
 
