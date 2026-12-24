@@ -197,7 +197,15 @@
     return base;
   }
   function restore(){if(!TK)return;var saved=TK.store('aggregate-grading').load(null);if(saved){state=merge(defaultState(),saved);restored=true}}
-  function saveNow(){if(!TK)return;var ok=TK.store('aggregate-grading').save(state);var msg=el('message');if(msg)msg.textContent=ok?'Saved in this browser.':'Browser storage is full — export a CSV backup.'}
+  function saveNow(){
+    if(!TK)return;
+    var ok=TK.store('aggregate-grading').save(state);
+    var msg=el('message');
+    if(msg && !(lastResult&&lastResult.warnings&&lastResult.warnings.length)){
+      msg.textContent=ok?'Saved in this browser.':'Browser storage is full — export a CSV/JSON backup.';
+      msg.className=ok?'hint':'hint bad-text';
+    }
+  }
 
   function applyLinkedSample(){
     if(!TK)return;
@@ -276,6 +284,18 @@
     if(panOut){ var pval=isFinite(pan)&&isFinite(M)&&M>0?(pan/M*100):0; panOut.textContent=fmt(pval,2); }
     var fmOut=el('gradeBody').querySelector('[data-out="fm"]');
     if(fmOut)fmOut.textContent=isFinite(fm)?fmt(fm,4):'—';
+    var warnings=[];
+    rows.forEach(function(rw){ if(isFinite(rw.mval)&&rw.mval<0) warnings.push('Negative mass at '+rw.mm+' mm.'); });
+    if(isFinite(pan)&&pan<0) warnings.push('Total passing 0.075 mm is negative.');
+    if(isFinite(M)&&M>0){
+      var sum=0; rows.forEach(function(rw){ if(isFinite(rw.mval)&&rw.mval>=0) sum+=rw.mval; });
+      if(isFinite(pan)&&pan>=0) sum+=pan;
+      if(sum-M>Math.max(0.01,M*0.01)) warnings.push('Mass balance warning: retained+pan ('+fmt(sum,2)+' g) exceeds initial dry mass ('+fmt(M,2)+' g).');
+    }
+    lastResult.warnings=warnings;
+    var msg=el('message');
+    if(msg && warnings.length){ msg.textContent='WARNING: '+warnings.join(' '); msg.className='hint bad-text'; }
+    else if(msg && msg.className==='hint bad-text'){ msg.textContent=''; msg.className='hint'; }
     return lastResult;
   }
 
@@ -285,17 +305,17 @@
       ? [
           ["CONTRACTOR'S REPRESENTATIVE",'Lab Technician',info.testedBy,dd(info.dateTested)],
           ["CONTRACTOR'S REPRESENTATIVE",'Material Eng',info.checkedBy,dd(info.dateTested)],
-          ["CONSULTANT'S REPRESENTATIVE",'Lab Technician',info.testedBy,dd(info.dateTested)],
+          ["CONSULTANT'S REPRESENTATIVE",'Lab Technician','',dd(info.dateTested)],
           ["CONSULTANT'S REPRESENTATIVE",'Material Eng',info.approvedBy,dd(info.dateTested)]
         ]
       : [
-          ['Analyst (SIETCO)','Analyst',info.testedBy,dd(info.dateTested)],
-          ['Lab Technician (Consultant)','Lab Technician',info.testedBy,dd(info.dateTested)],
-          ['Checked by — Q.C Manager (SIETCO)','Q.C Manager',info.checkedBy,dd(info.dateTested)],
+          ['Analyst','Analyst',info.testedBy,dd(info.dateTested)],
+          ['Lab Technician (Consultant)','Lab Technician','',dd(info.dateTested)],
+          ['Checked by — Q.C Manager','Q.C Manager',info.checkedBy,dd(info.dateTested)],
           ['Approved by — Materials Engineer (Consultant)','Materials Engineer',info.approvedBy,dd(info.dateTested)]
         ];
     return '<div class="rpt-sign rpt-sign--4">'+roles.map(function(x){
-      return '<div><div class="role">'+x[0]+'</div><div class="line">'+(x[3]?' '+esc(x[3]):'')+'</div><div>'+esc(x[2]||'')+'</div><div class="title">'+esc(x[1])+'</div></div>';
+      return '<div><div class="role">'+esc(x[0])+'</div><div class="line">'+(x[3]?' '+esc(x[3]):'')+'</div><div>'+esc(x[2]||'')+'</div><div class="title">'+esc(x[1])+'</div></div>';
     }).join('')+'</div>';
   }
 

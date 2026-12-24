@@ -18,7 +18,7 @@
 
   var saved = 'dark';
   try { saved = localStorage.getItem('mbisecad-theme') || 'dark'; } catch (e) {}
-  setTheme(saved);
+  setTheme(saved === 'light' ? 'light' : 'dark');
 
   if (btn) {
     btn.addEventListener('click', function () {

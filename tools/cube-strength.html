@@ -117,7 +117,7 @@
     <div class="tool-head">
       <div>
         <h3>2. Cube results</h3>
-        <p class="hint">Use <strong>+ Add cube</strong> / <strong>− Remove</strong> in each age row (or <strong>×</strong> on a single cube) to change the cube count — 1 to 24 per set. Density = mass ÷ cube volume × 1000; corrected load = load × calibration coefficient; strength = corrected load ÷ cube factor.</p>
+        <p class="hint">Use <strong>+ Add cube</strong> / <strong>− Remove</strong> in each age row (or <strong>×</strong> on a single cube) to change the cube count — 1 to 24 per set. Density = mass ÷ cube volume × 1000 (kg/m³; numeric formula kept as in Cubes Template.xls); corrected load = load × calibration coefficient; strength = corrected load ÷ cube factor.</p>
       </div>
       <div class="actions">
         <button class="btn" id="btnPrint" type="button">Print A4 report</button>
@@ -125,11 +125,14 @@
         <button class="btn ghost" id="btnReset" type="button">Reset</button>
       </div>
     </div>
-    <p class="hint" id="message"></p>
+    <p class="hint bad-text" id="paramWarning" role="status" aria-live="polite"></p>
+    <p class="hint bad-text" id="resultWarning" role="status" aria-live="polite"></p>
+    <p class="hint" id="message" role="status" aria-live="polite"></p>
+    <p class="hint" id="saveState" role="status" aria-live="polite"></p>
     <div class="table-scroll mt">
       <table id="cubeTable">
         <thead><tr>
-          <th>Cube marking</th><th>Mass of cubes (g)</th><th>Density made (g/cm³)</th><th>Cube volume (cm³)</th>
+          <th>Cube marking</th><th>Mass of cubes (g)</th><th>Density made (kg/m³)</th><th>Cube volume (cm³)</th>
           <th>Load (kN)</th><th>Calibration coefficient</th><th>Correct load (kN)</th>
           <th>Age of cube (days)</th><th>Cube strength (MPa)</th>
         </tr></thead>
@@ -138,9 +141,9 @@
     </div>
     <div class="summary-grid mt">
       <div class="result"><span>7 days — AV strength</span><div class="value"><span id="avg0">—</span><span class="unit">MPa</span></div></div>
-      <div class="result"><span>7 days — AV density</span><div class="value"><span id="dens0">—</span><span class="unit">g/cm³</span></div></div>
+      <div class="result"><span>7 days — AV density</span><div class="value"><span id="dens0">—</span><span class="unit">kg/m³</span></div></div>
       <div class="result"><span>28 days — AV strength</span><div class="value"><span id="avg1">—</span><span class="unit">MPa</span></div></div>
-      <div class="result"><span>28 days — AV density</span><div class="value"><span id="dens1">—</span><span class="unit">g/cm³</span></div></div>
+      <div class="result"><span>28 days — AV density</span><div class="value"><span id="dens1">—</span><span class="unit">kg/m³</span></div></div>
     </div>
     <div class="notice"><strong>Engineering note:</strong> This calculator reproduces the arithmetic and layout of <em>Cubes Template.xls</em> only. Confirm cube size, calibration, curing, test procedure, acceptance class and reporting requirements against the project specification.</div>
   </section>
@@ -223,8 +226,11 @@
   function saveNow(){
     if(!TK)return;
     var ok=TK.store('cube-strength-kerbstone').save(state);
-    var msg=el('message');
-    if(msg)msg.textContent=ok?'Saved in this browser.':'Browser storage is full — export a CSV backup.';
+    var st=el('saveState');
+    if(st){
+      st.textContent=ok?'Saved in this browser.':'Browser storage is full — export a CSV or JSON backup.';
+      st.className=ok?'hint':'hint bad-text';
+    }
   }
 
   function syncInputs(){
@@ -286,30 +292,38 @@
     group.cubes.forEach(function(c,i){if(/^\d+$/.test(String(c.mark)))c.mark=String(start+i)});
   }
   function changeCubes(gi,ci,delta){
-    var group=state.groups[gi],msg=el('message');if(!group)return;
+    var group=state.groups[gi],msg=el('message'),actionMsg='';if(!group)return;
     if(delta>0){
-      if(group.cubes.length>=MAX_CUBES){if(msg)msg.textContent='Maximum '+MAX_CUBES+' cubes per set.';return}
+      if(group.cubes.length>=MAX_CUBES){if(msg){msg.textContent='Maximum '+MAX_CUBES+' cubes per set.';msg.className='hint';}return}
       group.cubes.push(blankCube(nextMark(gi)));
-      if(msg)msg.textContent='Added a cube to '+group.label+'.';
+      actionMsg='Added a cube to '+group.label+'.';
     }else{
-      if(group.cubes.length<=MIN_CUBES){if(msg)msg.textContent='Each set must keep at least '+MIN_CUBES+' cube.';return}
+      if(group.cubes.length<=MIN_CUBES){if(msg){msg.textContent='Each set must keep at least '+MIN_CUBES+' cube.';msg.className='hint';}return}
       if(ci==null||ci<0||ci>=group.cubes.length)ci=group.cubes.length-1;
       group.cubes.splice(ci,1);
       renumberMarks(gi);
-      if(msg)msg.textContent='Removed a cube from '+group.label+'.';
+      actionMsg='Removed a cube from '+group.label+'.';
     }
     renderTable();calc();saveNow();
+    if(actionMsg&&msg){
+      var warns=(lastResult&&lastResult.warnings)||[];
+      msg.textContent=actionMsg+(warns.length?'  '+warns.join(' '):'');
+      msg.className=warns.length?'hint bad-text':'hint';
+    }
   }
 
   function calc(){
-    var coef=num(state.info.coefficient),volume=num(state.info.volume),divisor=num(state.info.divisor);
-    if(!isFinite(coef))coef=1;
-    if(!isFinite(volume)||volume<=0)volume=3375;
-    if(!isFinite(divisor)||divisor<=0)divisor=22.5;
+    var coefRaw=num(state.info.coefficient),volumeRaw=num(state.info.volume),divisorRaw=num(state.info.divisor);
+    var fallbacks=[];
+    var coef=coefRaw,volume=volumeRaw,divisor=divisorRaw;
+    if(!isFinite(coef)){coef=1;fallbacks.push('Calibration coefficient missing/invalid — used 1.0000.');}
+    if(!isFinite(volume)||volume<=0){volume=3375;fallbacks.push('Cube volume missing/invalid — used 3375 cm³.');}
+    if(!isFinite(divisor)||divisor<=0){divisor=22.5;fallbacks.push('Cube factor/divisor missing/invalid — used 22.5.');}
     var groups=state.groups.map(function(group){
       var cubes=group.cubes.map(function(cube){
         var mass=num(cube.mass),load=num(cube.load);
-        /* Cubes Template.xls: density = mass / volume * 1000 (kg/m3 under a g/cm3 heading). */
+        /* Cubes Template.xls: density = mass / volume * 1000. Numeric value is kept unchanged.
+           Unit is kg/m³ (mass in g, volume in cm³ => g/cm³ × 1000 = kg/m³); labels were corrected from g/cm³. */
         var density=isFinite(mass)?mass/volume*1000:NaN;
         var corrected=isFinite(load)?load*coef:NaN;
         var strength=isFinite(corrected)?corrected/divisor:NaN;
@@ -321,7 +335,18 @@
       var avgDensity=okDensity.length?okDensity.reduce(function(a,c){return a+c.density},0)/okDensity.length:NaN;
       return {label:group.label,castingDate:group.castingDate,dateTested:group.dateTested,cubes:cubes,avg:avg,avgDensity:avgDensity};
     });
-    lastResult={groups:groups,coefficient:coef,volume:volume,divisor:divisor};
+    var warnings=fallbacks.slice();
+    if(groups.length>=2&&isFinite(groups[0].avg)&&isFinite(groups[1].avg)&&groups[0].avg>groups[1].avg){
+      warnings.push('Warning: 7-day average strength ('+fmt(groups[0].avg,2)+' MPa) is higher than 28-day ('+fmt(groups[1].avg,2)+' MPa) — check entries/dates.');
+    }
+    groups.forEach(function(group){
+      group.cubes.forEach(function(c){
+        if(isFinite(c.density)&&(c.density<1000||c.density>4000)){
+          warnings.push('Warning: '+group.label+' cube '+(c.mark||'?')+' density '+fmt(c.density,2)+' kg/m³ looks unusual — check mass/volume.');
+        }
+      });
+    });
+    lastResult={groups:groups,coefficient:coef,volume:volume,divisor:divisor,fallbacks:fallbacks,warnings:warnings};
 
     function setOut(name,gi,ci,value,dec){
       var q='[data-out="'+name+'"][data-group="'+gi+'"]'+(ci==null?'':'[data-cube="'+ci+'"]');
@@ -342,6 +367,11 @@
       if(a)a.textContent=isFinite(group.avg)?fmt(group.avg,2):'—';
       if(d)d.textContent=isFinite(group.avgDensity)?fmt(group.avgDensity,2):'—';
     });
+    var msg=el('message');
+    if(msg){
+      msg.textContent=warnings.join(' ');
+      msg.className=warnings.length?'hint bad-text':'hint';
+    }
     return lastResult;
   }
 
@@ -374,8 +404,11 @@
     h+='<tr class="rpt-th"><td rowspan="4" class="ctr">Cube<br>Marking</td><td></td><td></td><td></td><td></td><td></td><td></td><td rowspan="4" class="ctr">Casting<br>Date</td><td></td><td></td><td></td><td colspan="2" rowspan="4"></td></tr>';
     h+='<tr class="rpt-th"><td>Mass of</td><td>Density</td><td>Cube</td><td></td><td>Calibration</td><td>Correct</td><td>Date</td><td>Age of</td><td>Cube</td></tr>';
     h+='<tr class="rpt-th"><td>Cubes (g)</td><td>made</td><td>Volume</td><td>Load (KN)</td><td>Coefficient</td><td>record</td><td>tested</td><td>Cube</td><td>Strength</td></tr>';
-    h+='<tr class="rpt-th"><td></td><td>g/(cm3)</td><td>(cm3)</td><td></td><td></td><td>(KN)</td><td></td><td>(Days)</td><td>(Mpa)</td></tr>';
+    h+='<tr class="rpt-th"><td></td><td>kg/m3</td><td>(cm3)</td><td></td><td></td><td>(KN)</td><td></td><td>(Days)</td><td>(Mpa)</td></tr>';
 
+    var fbCoef=r.fallbacks&&r.fallbacks.some(function(x){return x.indexOf('Coefficient')>=0;});
+    var fbVol=r.fallbacks&&r.fallbacks.some(function(x){return x.indexOf('volume')>=0;});
+    var fbDiv=r.fallbacks&&r.fallbacks.some(function(x){return x.indexOf('factor')>=0||x.indexOf('divisor')>=0;});
     r.groups.forEach(function(group,gi){
       var src=state.groups[gi],n=group.cubes.length;
       group.cubes.forEach(function(c,ci){
@@ -383,9 +416,9 @@
         h+='<tr><td class="ctr">'+val(c.mark)+'</td>'+
           '<td class="right">'+val(src.cubes[ci].mass)+'</td>'+
           '<td class="right">'+cell(c.density,2)+'</td>'+
-          '<td class="right">'+cell(r.volume,0)+'</td>'+
+          '<td class="right">'+cell(r.volume,0)+(fbVol?' *':'')+'</td>'+
           '<td class="right">'+val(src.cubes[ci].load)+'</td>'+
-          '<td class="right">'+(first?cell(r.coefficient,4):'')+'</td>'+
+          '<td class="right">'+(first?cell(r.coefficient,4)+(fbCoef?' *':''):'')+'</td>'+
           '<td class="right">'+cell(c.corrected,3)+'</td>';
         if(first){
           h+='<td class="ctr" rowspan="'+n+'">'+val(dd(src.castingDate))+'</td>'+
@@ -399,9 +432,10 @@
       h+='<tr class="rpt-avg"><td></td><td></td><td class="right">'+cell(group.avgDensity,2)+'</td><td></td><td></td><td></td><td></td><td></td><td></td><td class="ctr">AV</td><td class="right"><b>'+cell(group.avg,2)+'</b></td><td colspan="2"></td></tr>';
     });
 
-    h+='<tr class="rpt-remarks-row"><td colspan="13">Remarks:……………………………………………………………………………………………………………………………………………………………………………</td></tr>';
+    var remarkNote=(r.fallbacks&&r.fallbacks.length)?(' * Default used: '+r.fallbacks.join(' ')):'';
+    h+='<tr class="rpt-remarks-row"><td colspan="13">Remarks:……………………………………………………………………………………………………………………………………………………………………………'+esc(remarkNote)+'</td></tr>';
     h+='<tr class="rpt-gap"><td colspan="13"></td></tr>';
-    h+='<tr class="rpt-sign-labels"><td colspan="3">Prepared by:</td><td colspan="3">Checked  by:</td><td colspan="4">Checked  by:</td><td colspan="3">Verified by:</td></tr>';
+    h+='<tr class="rpt-sign-labels"><td colspan="3">Prepared by:</td><td colspan="3">Checked by:</td><td colspan="4">Reviewed by:</td><td colspan="3">Approved by:</td></tr>';
     h+='<tr class="rpt-sign-lines"><td colspan="3">……………………………………………….</td><td colspan="3">………………………………………….</td><td colspan="4">…………………………………….</td><td colspan="3">……………………………………..</td></tr>';
     h+='<tr class="rpt-sign-titles"><td colspan="3">Contractor´s  Materials Technician</td><td colspan="3">Contractor´s  Material Engineer</td><td colspan="4">Consultant´s  Material Technician</td><td colspan="3">Consultant´s  Material Engineer</td></tr>';
     h+='</tbody></table>';
@@ -427,7 +461,7 @@
       ['CONSULTANT TECHNICIAN',state.info.consultantTech],['CONCRETE CLASS',state.info.concreteClass],
       ['CALIBRATION COEFFICIENT',state.info.coefficient],['CUBE FACTOR (kN per MPa)',state.info.divisor],
       ['CUBE VOLUME (cm3)',state.info.volume],[],
-      ['SET','CASTING DATE','DATE TESTED','CUBE MARKING','MASS (g)','DENSITY (g/cm3)','LOAD (kN)','CORRECTED LOAD (kN)','STRENGTH (MPa)']];
+      ['SET','CASTING DATE','DATE TESTED','CUBE MARKING','MASS (g)','DENSITY (kg/m3)','LOAD (kN)','CORRECTED LOAD (kN)','STRENGTH (MPa)']];
     r.groups.forEach(function(group,gi){
       var src=state.groups[gi];
       group.cubes.forEach(function(c,ci){

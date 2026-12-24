@@ -162,14 +162,14 @@
     <div class="signatures">
       <div>
         <h4>FOR CONTRACTOR</h4>
-        <p>Checked by (MT): <span data-sign="testedBy"></span></p>
+        <p>Prepared / checked (MT): <span data-sign="testedBy"></span></p>
         <p>Signature: ______________________________</p>
         <p>Date: <span data-sign="dateTested"></span></p>
       </div>
       <div>
         <h4>FOR ENGINEER</h4>
-        <p>Verified by (ME): <span data-sign="checkedBy"></span></p>
-        <p>Signature: ______________________________</p>
+        <p>Checked by: <span data-sign="checkedBy"></span></p>
+        <p>Verified by (ME): <span data-sign="verifiedBy"></span></p>
         <p>Date: <span data-sign="dateTested"></span></p>
       </div>
     </div>
@@ -705,7 +705,7 @@
     var roles=[
       ['Prepared by:',info.testedBy,'Assistant Materials Technician',d(info.dateTested)],
       ['Checked by:',info.checkedBy,"Consultant's Materials Technician",d(info.dateTested)],
-      ['Verified by:',info.verifiedBy||info.checkedBy,"Consultant's Materials Engineer",d(info.dateTested)]
+      ['Verified by:',info.verifiedBy||'',"Consultant's Materials Engineer",d(info.dateTested)]
     ];
     return '<div class=\"rpt-sign\">'+roles.map(function(x){
       return '<div><div class=\"role\">'+x[0]+'</div><div class=\"line\">'+(x[3]?' '+esc(x[3]):'')+'</div><div>'+esc(x[1]||'')+'</div><div class=\"line\"></div><div class=\"title\">'+x[2]+'</div></div>';
@@ -713,31 +713,69 @@
   }
 
   function reportData(){
-    var m1=Number(state.masses.m1),m2=Number(state.masses.m2),mf=Number(state.masses.mf||0);
+    var isA=form==='A';
+    var m1=Number(state.masses.m1),m2=Number(state.masses.m2),mf=Number(state.masses.mf||0),m3=Number(state.masses.m3),m4=Number(state.masses.m4);
     if(!isFinite(mf))mf=0;
-    var sizes=FORMS.B.fine.slice();
-    var retained=sizes.map(function(s){var v=Number(state.retained.B[String(s)]||0);return isFinite(v)&&v>=0?v:0});
-    var cum=0,cp=[],pr=[],cr=[];
-    retained.forEach(function(v){
-      var p=m1>0?v/m1*100:NaN;
+    var sizes=isA?FORMS.A.coarse.concat(FORMS.A.fine):FORMS.B.fine.slice();
+    var nc=isA?FORMS.A.coarse.length:0;
+    var retained=sizes.map(function(s){var v=Number((state.retained[form]||{})[String(s)]||0);return isFinite(v)&&v>=0?v:0});
+    var cf=1;
+    if(isA){
+      var cs=0;for(var k=0;k<nc;k++)cs+=retained[k];
+      if(m1>0)m2=m1-cs;
+      cf=(m2>0&&m3>0)?m2/m3:NaN;
+    }
+    var cum=0,cp=[],pr=[],cr=[],corr=[];
+    retained.forEach(function(v,idx){
+      var c=(isA&&idx>=nc)?v*cf:v;
+      corr.push(c);
+      var p=m1>0?c/m1*100:NaN;
       cum+=p;pr.push(p);cr.push(cum);cp.push(100-cum);
     });
-    function indexOfSize(size){return sizes.indexOf(size)}
-    function passAt(size){var i=indexOfSize(size);return i<0?NaN:cp[i]}
+    function passAt(size){
+      var i=sizes.indexOf(size);
+      if(i>=0) return cp[i];
+      /* for Form A, 0.075mm is the pan row; passAt(0.075) computed from pan below */
+      return NaN;
+    }
+    var panMass=isA?((isFinite(m3)&&isFinite(m4))?(m3-m4)+mf:NaN):((isFinite(m1)&&isFinite(m2))?(m1-m2)+mf:NaN);
+    var panCorr=isA?panMass*cf:panMass;
+    var panP=isFinite(m1)&&m1>0&&isFinite(panCorr)?panCorr/m1*100:NaN;
+    /* ensure passing 0.075 uses actual pan-derived value for both forms */
+    if(isA){
+      var idx075=sizes.indexOf(0.075);
+      if(idx075>=0 && isFinite(panP)) cp[idx075]=panP;
+    } else {
+      /* Form B: pan is below last sieve (0.075). passing 0.075 = pan% */
+      /* override last cp with pan-derived passing if consistent */
+      var i075=sizes.indexOf(0.075);
+      if(i075>=0 && isFinite(panP)) cp[i075]=panP;
+    }
     function dValue(target){
       for(var i=0;i<sizes.length-1;i++){
-        if(cp[i]>=target&&cp[i+1]<target){
-          var t=(target-cp[i])/(cp[i+1]-cp[i]);
+        var a=cp[i],b=cp[i+1];
+        if(isFinite(a)&&isFinite(b)&&a>=target&&b<target){
+          var t=(target-a)/(b-a);
           return Math.pow(10,Math.log10(sizes[i])+t*(Math.log10(sizes[i+1])-Math.log10(sizes[i])));
         }
       }
       return NaN;
     }
-    var gravel=100-passAt(4.75),sand=passAt(4.75)-passAt(0.075),fines=passAt(0.075);
+    var pass475=passAt(4.75);
+    if(!isFinite(pass475)){
+      /* compute from nearest available size */
+      pass475=NaN;
+      for(var j=0;j<sizes.length;j++){ if(sizes[j]===4.75) pass475=cp[j]; }
+    }
+    var fines=isFinite(panP)?panP:passAt(0.075);
+    var gravel=isFinite(pass475)?100-pass475:NaN;
+    var sand=(isFinite(pass475)&&isFinite(fines))?pass475-fines:NaN;
     var d10=dValue(10),d30=dValue(30),d60=dValue(60);
-    return {m1:m1,m2:m2,mf:mf,sizes:sizes,retained:retained,pr:pr,cr:cr,cp:cp,
+    return {m1:m1,m2:m2,mf:mf,m3:m3,m4:m4,sizes:sizes,retained:retained,pr:pr,cr:cr,cp:cp,corr:corr,
       gravel:gravel,sand:sand,fines:fines,d10:d10,d30:d30,d60:d60,
-      cu:d60/d10,cc:(d30*d30)/(d60*d10)};
+      cu:(isFinite(d60)&&isFinite(d10)&&d10!==0)?d60/d10:NaN,
+      cc:(isFinite(d30)&&isFinite(d60)&&isFinite(d10)&&d60!==0&&d10!==0)?(d30*d30)/(d60*d10):NaN,
+      panMass:panMass,panCorr:panCorr,panP:panP,form:form};
   }
 
   function buildReport(){
@@ -754,21 +792,24 @@
       '<tr><td class=\"lbl\">SAMPLE NO</td><td class=\"val\">'+val(info.sampleNo)+'</td><td class=\"lbl2\">TESTED BY</td><td class=\"val2\">'+val(info.testedBy)+'</td></tr>'+
       '<tr><td class=\"lbl\">MATERIAL FROM</td><td class=\"val\">'+val(info.source)+'</td><td class=\"lbl2\">CHECKED BY</td><td class=\"val2\">'+val(info.checkedBy)+'</td></tr>'+
       '</tbody></table>';
-    if(state.form!=='B')h+='<p class=\"rpt-note\">Railway GR report — select Form B and enter its masses to fill the report values.</p>';
+    if(state.form==='A')h+='<p class=\"rpt-note\">Form A (railway riffled) report. Values are calculated from the selected form.</p>';
     h+='<table class=\"rpt rpt-tight\"><tbody>'+
       '<tr><td class=\"lbl\">TEST METHOD</td><td>'+val(info.method||'ASTM 422-63')+'</td></tr>'+
       '<tr><td class=\"lbl\">Initial Dry Mass m1</td><td>'+cell(d.m1,2)+' g</td></tr>'+
       '<tr><td class=\"lbl\">mass after wash m2</td><td>'+cell(d.m2,2)+' g</td></tr>'+
+      (state.form==='A'?'<tr><td class=\"lbl\">m3 / m4</td><td>'+cell(d.m3,2)+' g / '+cell(d.m4,2)+' g</td></tr>':'')+
       '</tbody></table>';
 
     h+='<table class=\"rpt rpt-mini\"><thead><tr><th class=\"lbl\">Sieve Size</th><th>Mass retained (g)<br>Actual</th><th>Percentage retained<br>(m/m1)*100</th><th>Cumulative<br>percentage Retain %</th><th>Cumulative<br>percentage passing%</th><th>Spec<br>requirement</th></tr></thead><tbody>';
     d.sizes.forEach(function(size,i){
-      var L=RAIL[String(size)],spec=(L&&L[0]!==null)?(L[0]+'-'+L[1]):'';
+      var L=limOf(size);
+      var spec=(L.lo!==null||L.hi!==null)?((L.lo===null?'':fmt(L.lo,0))+'-'+(L.hi===null?'':fmt(L.hi,0))):'';
       h+='<tr><td class=\"lbl\">'+sieveLabel(size)+' mm</td><td class=\"right\">'+cell(d.retained[i],2)+'</td>'+
         '<td class=\"right\">'+cell(d.pr[i],2)+'</td><td class=\"right\">'+cell(d.cr[i],2)+'</td>'+
         '<td class=\"right\">'+cell(d.cp[i],2)+'</td><td class=\"center\">'+val(spec)+'</td></tr>';
     });
-    h+='<tr><td class=\"lbl\">Passing 0.075 mm</td><td class=\"right\">'+cell((d.m1-d.m2)+d.mf,2)+'</td><td></td><td></td><td></td><td></td></tr>';
+    var panLabel=isFinite(d.panMass)?cell(d.panMass,2):'';
+    h+='<tr><td class=\"lbl\">Passing 0.075 mm (pan)</td><td class=\"right\">'+panLabel+'</td><td class=\"right\">'+(isFinite(d.panP)?cell(d.panP,2):'')+'</td><td></td><td class=\"right\">'+(isFinite(d.panP)?cell(d.panP,2):'')+'</td><td></td></tr>';
     h+='</tbody></table>';
 
     if(TK){
@@ -821,7 +862,8 @@
       ['Sample description',info.description],
       ['Purpose / objective',info.purpose],
       ['Tested by',info.testedBy],
-      ['Checked / verified by',info.checkedBy],
+      ['Checked by',info.checkedBy],
+      ['Verified by',info.verifiedBy||''],
       ['Date of sampling',info.dateSampled],
       ['Date of testing',info.dateTested],
       ['Test method',info.method],

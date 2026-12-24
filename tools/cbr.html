@@ -596,22 +596,26 @@
     var msg=el('message');
     if(!msg)return;
     var calculated=POINTS.filter(function(p){return isFinite(r.points[p].dryDensity);}).length;
-    if(!(r.targetMdd>0))msg.textContent='Enter a valid target MDD to calculate density and CBR results.';
-    else if(!(r.prf>0))msg.textContent='Enter the proving ring factor to calculate CBR.';
-    else if(calculated===0)msg.textContent='Enter a CBR test point to begin.';
-    else if(r.trendPts.length===0)msg.textContent='Enter penetration readings at 2.5 mm and 5.0 mm to calculate CBR.';
-    else if(r.trendPts.length===1)msg.textContent=r.trendPts.length+' valid CBR point · add one more to fit the trend.';
-    else if(r.mode==='custom')msg.textContent=r.trendPts.length+' CBR points calculated · using custom trend coefficients.';
-    else if(r.mode==='fit')msg.textContent=r.trendPts.length+' CBR points calculated · trend fitted from '+r.trendPts.length+' points.';
-    else msg.textContent=r.trendPts.length+' CBR points calculated.';
-    if(r.partialTrend)msg.textContent+=' Enter both a and b, or clear both for auto-fit.';
+    var text='';
+    if(!(r.targetMdd>0))text='Enter a valid target MDD to calculate density and CBR results.';
+    else if(!(r.prf>0))text='Enter the proving ring factor to calculate CBR.';
+    else if(calculated===0)text='Enter a CBR test point to begin.';
+    else if(r.trendPts.length===0)text='Enter penetration readings at 2.5 mm and 5.0 mm to calculate CBR.';
+    else if(r.trendPts.length===1)text=r.trendPts.length+' valid CBR point · add one more to fit the trend.';
+    else if(r.mode==='custom')text=r.trendPts.length+' CBR points calculated · using custom trend coefficients.';
+    else if(r.mode==='fit')text=r.trendPts.length+' CBR points calculated · trend fitted from '+r.trendPts.length+' points.';
+    else text=r.trendPts.length+' CBR points calculated.';
+    if(r.partialTrend)text+=' Enter both a and b, or clear both for auto-fit.';
+    if(r.warnings&&r.warnings.length){text+='  WARNING: '+r.warnings.join(' '); msg.className='hint bad-text';}
+    else {msg.className='hint';}
+    msg.textContent=text;
   }
 
   function syncSignatures(){
     each('[data-sign]',function(t){
       var key=t.getAttribute('data-sign'),value='';
       if(key==='date')value=state.info.datePenetration||state.info.dateCompaction||'';
-      else if(key==='verifiedBy')value=state.info.verifiedBy||state.info.checkedBy||'';
+      else if(key==='verifiedBy')value=state.info.verifiedBy||'';
       else value=state.info[key]||'';
       t.textContent=value;
     });
@@ -651,7 +655,22 @@
     }
     var cbr95=null;
     rows.forEach(function(row){if(row.pct===95)cbr95=row.cbr;});
-    lastResult={points:points,trend:trend,fit:fit,mode:mode,rows:rows,cbr95:isFinite(cbr95)?cbr95:null,targetMdd:targetMdd,basis:basis,waterAdd:waterAdd,trendPts:trendPts,prf:prf,targetOmc:targetOmc,nmc:nmc,partialTrend:partialTrend};
+    var warnings=[];
+    POINTS.forEach(function(p){
+      var pt=points[p];
+      if(isFinite(pt.cbr25)&&isFinite(pt.cbr50)&&pt.cbr50>pt.cbr25){
+        warnings.push('Test '+p+': CBR at 5.0 mm ('+fmt(pt.cbr50,2)+'%) is higher than 2.5 mm ('+fmt(pt.cbr25,2)+'%) — check test/spec before reporting (normally 2.5 mm governs).');
+      }
+    });
+    if(isFinite(targetMdd)&&targetMdd>0 && trend && trendPts.length>=2){
+      var xs=trendPts.map(function(p){return p.x;});
+      var minX=Math.min.apply(null,xs),maxX=Math.max.apply(null,xs);
+      var d95=targetMdd*0.95;
+      if(d95<minX-1e-6 || d95>maxX+1e-6){
+        warnings.push('95% MDD density ('+fmt(d95,0)+' kg/m³) is outside measured CBR point range ('+fmt(minX,0)+'–'+fmt(maxX,0)+' kg/m³) — trend is extrapolated; treat CBR@95% as indicative.');
+      }
+    }
+    lastResult={points:points,trend:trend,fit:fit,mode:mode,rows:rows,cbr95:isFinite(cbr95)?cbr95:null,targetMdd:targetMdd,basis:basis,waterAdd:waterAdd,trendPts:trendPts,prf:prf,targetOmc:targetOmc,nmc:nmc,partialTrend:partialTrend,warnings:warnings};
     POINTS.forEach(function(p){renderPoint(p,points[p]);});
     renderTrend();
     renderResults();

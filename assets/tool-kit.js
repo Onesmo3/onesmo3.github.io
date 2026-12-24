@@ -46,6 +46,7 @@ window.MbiseTool = (function () {
 
   /* ---------- utilities ---------- */
   function escapeHTML(value) {
+    if (value === null || value === undefined) return '';
     return String(value).replace(/[&<>"']/g, function (ch) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
     });
@@ -102,6 +103,10 @@ window.MbiseTool = (function () {
 
   function csvCell(value) {
     var s = value === null || value === undefined ? '' : String(value);
+    /* Zuia CSV formula injection (Excel/Sheets) kwa maandishi yanayoanza = + - @,
+       lakini achia namba halisi (mf. -2.5) zisibadilishwe. */
+    var numeric = /^\s*-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?\s*$/.test(s);
+    if (!numeric && /^[=+\-@\t\r]/.test(s)) s = "'" + s;
     if (/[",\r\n]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
     return s;
   }
@@ -154,6 +159,12 @@ window.MbiseTool = (function () {
     };
   }
 
+  function safeLogoURL(url) {
+    if (typeof url !== 'string') return false;
+    return /^data:image\/(?:png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/i.test(url) ||
+      /^\.\.\/assets\/report\/[A-Za-z0-9._-]+$/.test(url);
+  }
+
   function logos() {
     var out = defaultLogos();
     try {
@@ -162,14 +173,14 @@ window.MbiseTool = (function () {
       var saved = JSON.parse(raw);
       if (!saved || typeof saved !== 'object') return out;
       Object.keys(out).forEach(function (role) {
-        if (typeof saved[role] === 'string' && saved[role].trim() !== '') out[role] = saved[role];
+        if (safeLogoURL(saved[role])) out[role] = saved[role];
       });
     } catch (e) {}
     return out;
   }
 
   function saveLogo(role, dataUrl) {
-    if (!/^(contractor|client|consultant)$/.test(role) || typeof dataUrl !== 'string') return false;
+    if (!/^(contractor|client|consultant)$/.test(role) || !safeLogoURL(dataUrl)) return false;
     var all = logos();
     all[role] = dataUrl;
     try { localStorage.setItem(LOGO_KEY, JSON.stringify(all)); return true; } catch (e) { return false; }
@@ -258,9 +269,14 @@ window.MbiseTool = (function () {
       box = document.createElement('div');
       box.id = 'printSheet';
       box.className = 'print-sheet';
+      box.setAttribute('aria-hidden', 'true');
       document.body.appendChild(box);
+      window.addEventListener('afterprint', function () {
+        box.setAttribute('aria-hidden', 'true');
+      });
     }
     box.innerHTML = html || '';
+    box.removeAttribute('aria-hidden');
     window.print();
     return box;
   }

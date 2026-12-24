@@ -435,7 +435,7 @@
     var roles=[
       ['Prepared by:',info.testedBy,'Assistant Materials Technician',d(info.dateTested)],
       ['Checked by:',info.checkedBy,"Consultant's Materials Technician",d(info.dateTested)],
-      ['Verified by:',info.verifiedBy||info.checkedBy,"Consultant's Materials Engineer",d(info.dateTested)]
+      ['Verified by:',info.verifiedBy||'',"Consultant's Materials Engineer",d(info.dateTested)]
     ];
     return '<div class=\"rpt-sign\">'+roles.map(function(x){
       return '<div><div class=\"role\">'+x[0]+'</div><div class=\"line\">'+(x[3]?' '+esc(x[3]):'')+'</div><div>'+esc(x[1]||'')+'</div><div class=\"line\"></div><div class=\"title\">'+x[2]+'</div></div>';
@@ -443,7 +443,7 @@
   }
 
   function buildReport(){
-    var info=state.info,set=state.sets[0]||{samples:[]};
+    var info=state.info;
     var dd=function(v){return TK?TK.dateDisplay(v):v};
     var val=function(v){return esc(v==null?'':v)};
     var cell=function(v,dec){return (typeof v==='number'&&isFinite(v))?fmt(v,dec):''};
@@ -457,40 +457,43 @@
       '</tbody></table>';
     h+='<table class=\"rpt\"><tbody><tr><td class=\"lbl\">TEST METHOD              CML TEST 1.1, ref. bs 1377 :Part 2: 1990</td></tr></tbody></table>';
 
-    var n=set.samples.length;
-    h+='<table class=\"rpt rpt-tight\"><thead><tr><th class=\"lbl\" style=\"width:44%\">Parameter</th><th class=\"unit\">Unit</th>';
-    for(var i=0;i<n;i++)h+='<th>Det. '+(i+1)+'</th>';
-    h+='</tr></thead><tbody>';
-    function textRow(label,unit,key,computed,dec){
-      var cells='';
-      for(var i=0;i<n;i++){
-        var smp=set.samples[i],r=sampleCalc(smp);
-        var v=computed?cell(r[key],dec):val(smp[key]);
-        cells+='<td class=\"right\">'+v+'</td>';
+    state.sets.forEach(function(set,si){
+      if(state.sets.length>1) h+='<p class=\"rpt-note\"><strong>Test set '+(si+1)+'</strong></p>';
+      var n=set.samples.length;
+      h+='<table class=\"rpt rpt-tight\"><thead><tr><th class=\"lbl\" style=\"width:44%\">Parameter</th><th class=\"unit\">Unit</th>';
+      for(var i=0;i<n;i++)h+='<th>Det. '+(i+1)+'</th>';
+      h+='</tr></thead><tbody>';
+      function textRow(label,unit,key,computed,dec){
+        var cells='';
+        for(var i=0;i<n;i++){
+          var smp=set.samples[i],r=sampleCalc(smp);
+          var v=computed?cell(r[key],dec):val(smp[key]);
+          cells+='<td class=\"right\">'+v+'</td>';
+        }
+        return '<tr><td class=\"lbl\">'+label+'</td><td class=\"unit\">'+unit+'</td>'+cells+'</tr>';
       }
-      return '<tr><td class=\"lbl\">'+label+'</td><td class=\"unit\">'+unit+'</td>'+cells+'</tr>';
-    }
-    h+=textRow('Chainage / side','','chainage',false,0).replace('<td class=\"right\">','<td class=\"right\">');
-    h+=textRow('Container NO.','NO.','container',false,0);
-    h+=textRow('WT. Of wet soil +Container','g','wet',false,2);
-    h+=textRow('WT. Of dry soil + Container','g','dry',false,2);
-    h+=textRow('WT. Of moisture','g','water',true,2);
-    h+=textRow('WT. Of Container','g','tare',false,2);
-    h+=textRow('WT. Of dry soil','g','drySoil',true,2);
-    h+=textRow('Moisture content','%','w',true,2);
-    h+='<tr class=\"rpt-section\"><td class=\"lbl\">Average moisture content</td><td class=\"unit\">%</td><td class=\"right\" colspan=\"'+n+'\">'+cell(setAverage(set),2)+'</td></tr>';
-    h+='</tbody></table>';
-    if(state.sets.length>1)h+='<p class=\"rpt-note\">Showing test set 1 of '+state.sets.length+' on this sheet.</p>';
+      h+=textRow('Chainage / side','','chainage',false,0);
+      h+=textRow('Container NO.','NO.','container',false,0);
+      h+=textRow('WT. Of wet soil +Container','g','wet',false,2);
+      h+=textRow('WT. Of dry soil + Container','g','dry',false,2);
+      h+=textRow('WT. Of moisture','g','water',true,2);
+      h+=textRow('WT. Of Container','g','tare',false,2);
+      h+=textRow('WT. Of dry soil','g','drySoil',true,2);
+      h+=textRow('Moisture content','%','w',true,2);
+      h+='<tr class=\"rpt-section\"><td class=\"lbl\">Average moisture content</td><td class=\"unit\">%</td><td class=\"right\" colspan=\"'+n+'\">'+cell(setAverage(set),2)+'</td></tr>';
+      h+='</tbody></table>';
+    });
     h+='<div class=\"rpt-remarks\">Remarks: '+val(info.remarks)+' <span class=\"rpt-dots\"></span></div>';
     h+=signBlock();
     return h;
   }
 
   function printReport(){
-    var set=state.sets[0]||{samples:[]};
-    var hasData=set.samples.some(function(smp){return sampleCalc(smp).state==='ok'});
+    var hasData=state.sets.some(function(set){
+      return set.samples.some(function(smp){return sampleCalc(smp).state==='ok'});
+    });
     if(!hasData){
-      el('message').textContent='Enter wet, dry and container masses for the first test set before printing.';
+      el('message').textContent='Enter wet, dry and container masses for at least one test set before printing.';
       return;
     }
     if(TK)TK.printSheet(buildReport());

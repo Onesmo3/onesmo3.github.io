@@ -604,9 +604,15 @@
       updateNmc();
       drawCompactionChart();
       var atEdge=peak.x<=pts[0].w+1e-6||peak.x>=pts[pts.length-1].w-1e-6;
+      var maxMeasured=Math.max.apply(null,pts.map(function(p){return p.d;}));
+      var overshoot=isFinite(maxMeasured)&&peak.y>maxMeasured*1.01; /* >1% above measured max */
       if(atEdge){
         msg.textContent='The curve has no peak inside your data range. Add test points on both sides of the maximum before reporting MDD and OMC.';
         note.textContent='Warning: the highest point of the curve is at the edge of the measured range ('+peak.y.toFixed(3)+' g/cm³ at '+peak.x.toFixed(2)+'%), so it is not a true peak.';
+        note.className='hint bad-text';
+      }else if(overshoot){
+        msg.textContent='MDD and OMC are read at the top of the smooth curve. Warning: fitted peak is above the highest measured point — review the curve before reporting.';
+        note.textContent='Warning: fitted peak MDD '+peak.y.toFixed(3)+' g/cm³ at OMC '+peak.x.toFixed(2)+'% is above the highest measured dry density ('+maxMeasured.toFixed(3)+' g/cm³). Add/check points around the peak.';
         note.className='hint bad-text';
       }else{
         msg.textContent='MDD and OMC are read at the top of the smooth curve that passes through every measured point.';
@@ -626,7 +632,7 @@
     var roles=[
       ['Prepared by:',info.testedBy,"Consultant's Materials Technician",d(info.dateTested)],
       ['Checked by:',info.checkedBy,"Consultant's Materials Technician",d(info.dateTested)],
-      ['Verified by:',info.verifiedBy||info.checkedBy,"Consultant's Materials Engineer",d(info.dateTested)]
+      ['Verified by:',info.verifiedBy||'',"Consultant's Materials Engineer",d(info.dateTested)]
     ];
     return '<div class=\"rpt-sign\">'+roles.map(function(x){
       return '<div><div class=\"role\">'+x[0]+'</div><div class=\"line\">'+(x[3]?' '+esc(x[3]):'')+'</div><div>'+esc(x[1]||'')+'</div><div class=\"line\"></div><div class=\"title\">'+x[2]+'</div></div>';

@@ -33,7 +33,7 @@ An offline Sand Cone Field Density Test calculator designed for civil engineerin
 
 - Platform: Android
 - Category: Civil Engineering
-- [Download APK](https://github.com/Onesmo3/FDTCalculator/releases/download/v1.0.3/FDT-Kotlin-debug.apk)
+- [Download APK](https://github.com/Onesmo3/FDTCalculator/releases/latest/download/FDT-Kotlin-debug.apk)
 - [View Source Code](https://github.com/Onesmo3/FDTCalculator)
 
 ### 2. Salary Calculator
@@ -116,17 +116,20 @@ onesmo3.github.io/
 ├── README.md
 │
 ├── assets/
-│   ├── shared.css             # site-wide styles + print rules
+│   ├── shared.css             # site-wide styles + responsive/print rules
 │   ├── home.css               # portfolio-only styles
+│   ├── report.css             # printable lab report styles
 │   ├── shared.js              # theme, footer year, tool counts
-│   └── tool-kit.js            # storage, CSV/JSON export, print helper
+│   └── tool-kit.js            # storage, CSV/JSON export, report helpers
 │
 ├── tools/
 │   ├── moisture-content.html
 │   ├── mdd-omc.html
 │   ├── sieve-analysis.html
 │   ├── cbr.html
-│   └── atterberg.html
+│   ├── atterberg.html
+│   ├── cube-strength.html
+│   └── aggregate-grading.html
 │
 └── icons/
     ├── mbisecad-mark.png

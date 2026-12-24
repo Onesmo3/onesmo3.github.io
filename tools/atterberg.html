@@ -254,7 +254,7 @@
   function emptyDetermination(){return {penetration:'',containerNo:'',wetCont:'',dryCont:'',contMass:''};}
   function defaultState(){
     return {
-      info:{project:'',client:'',location:'',materialFor:'',materialFrom:'',sampleNo:'',dateSampled:'',dateTested:'',testedBy:'',checkedBy:'',verifiedBy:'',testMethod:'CML TEST 1.2, 1.3 and 1.4, Ref. BS 1377: Part 2: 1990',remarks:''},
+      info:{project:'',client:'',location:'',materialFor:'',materialFrom:'',sampleNo:'',dateSampled:'',dateTested:'',testedBy:'',checkedBy:'',verifiedBy:'',testMethod:'CML TEST 1.2, 1.3 and 1.4, Ref. BS 1377: Part 2: 1990',remarks:'',sampleOverride:''},
       prep:{preparation:'',airDriedTemp:'',ovenDriedTemp:'',passing425:'',passing075:''},
       shrink:{specimenRef:'',initialLength:'',driedLength:''},
       trend:{m:'',b:''},
@@ -272,9 +272,15 @@
     var linked=state.info.sampleOverride!=='1';
     var result=linked?TK.linkSample(state.info,state.info.sampleNo,SAMPLE_MAP):{record:null,linked:false};
     var note=el('sampleNote');
-    if(note)note.textContent=result.linked&&result.record
-      ? 'Shared sample details filled from NMC sample '+state.info.sampleNo+'. Uncheck override to re-link.'
-      : (state.info.sampleOverride==='1'?'Local override active — shared fields are editable.':'');
+    if(note){
+      if(result.linked&&result.record){
+        note.textContent='Shared sample details filled from NMC sample '+state.info.sampleNo+'. These fields are read-only — tick "Override NMC sample details" to edit them manually.';
+      }else if(state.info.sampleOverride==='1'){
+        note.textContent='Local override active — shared sample fields are editable. Untick override to re-link to the NMC sample record.';
+      }else{
+        note.textContent='Shared sample fields are editable. Enter a matching NMC sample number to link them (they become read-only when linked).';
+      }
+    }
     if(el('sampleOverride'))el('sampleOverride').checked=state.info.sampleOverride==='1';
     each('[data-info="project"],[data-info="location"],[data-info="materialFor"],[data-info="materialFrom"],[data-info="dateSampled"]',function(t){
       t.readOnly=result.linked&&!!result.record;
@@ -439,7 +445,7 @@
     each('[data-sign]',function(t){
       var key=t.getAttribute('data-sign'),value='';
       if(key==='date')value=state.info.dateTested||state.info.dateSampled||'';
-      else if(key==='verifiedBy')value=state.info.verifiedBy||state.info.checkedBy||'';
+      else if(key==='verifiedBy')value=state.info.verifiedBy||''; /* no fallback to checkedBy — verifier must be explicit */
       else value=state.info[key]||'';
       t.textContent=value;
     });
@@ -461,9 +467,10 @@
     }
     var fit=fitLinear(llPoints);
     var mRaw=String(state.trend.m==null?'':state.trend.m).trim(),bRaw=String(state.trend.b==null?'':state.trend.b).trim();
+    var m=num(mRaw),b=num(bRaw),trend=null,mode='none';
+    /* partialTrend: user started entering manual coefficients but the pair is incomplete/invalid. */
     var partialTrend=(mRaw!==''||bRaw!=='')&&(mRaw===''||bRaw===''||!isFinite(m)||!isFinite(b));
     var custom=(mRaw!==''&&bRaw!=='');
-    var m=num(mRaw),b=num(bRaw),trend=null,mode='none';
     if(custom&&isFinite(m)&&isFinite(b)){
       trend={m:m,b:b,r2:fit?fit.r2:null,n:llPoints.length,fit:false};
       mode='custom';
@@ -478,7 +485,22 @@
     var passing425=num(state.prep.passing425),passing075=num(state.prep.passing075);
     var spValue=(isFinite(lsValue)&&isFinite(passing425)&&passing425>=0)?lsValue*passing425:NaN;
     var checkTotal=(isFinite(llValue)&&isFinite(plValue)&&isFinite(passing075)&&passing075>=0)?llValue+plValue+passing075:NaN;
-    lastResult={ll:ll,pl:pl,llPoints:llPoints,plMc:plMc,trend:trend,fit:fit,mode:mode,partialTrend:partialTrend,llValue:llValue,plValue:plValue,piValue:piValue,lsValue:lsValue,spValue:spValue,checkTotal:checkTotal,passing425:passing425,passing075:passing075};
+    /* Non-blocking physical consistency warnings (do not alter calculations). */
+    var warnings=[];
+    if(isFinite(llValue)&&isFinite(plValue)){
+      if(plValue>llValue)warnings.push('Plastic limit ('+fmt(plValue,2)+'%) is greater than liquid limit ('+fmt(llValue,2)+'%) — check determinations.');
+      if(isFinite(piValue)&&piValue<0)warnings.push('Plasticity index is negative ('+fmt(piValue,2)+') — PL should not exceed LL.');
+      var llMcs=ll.filter(function(x){return isFinite(x.mc);}).map(function(x){return x.mc;});
+      if(llMcs.length>0){
+        var allOutside=true;
+        var lo=Math.min(plValue,llValue),hi=Math.max(plValue,llValue);
+        for(var wi=0;wi<llMcs.length;wi++){ if(llMcs[wi]>=lo&&llMcs[wi]<=hi){allOutside=false;break;} }
+        if(allOutside)warnings.push('All LL moisture contents ('+llMcs.map(function(v){return fmt(v,2);}).join(', ')+'%) fall outside the PL–LL range ('+fmt(plValue,2)+'–'+fmt(llValue,2)+'%) — check inputs.');
+      }
+    }
+    if(isFinite(plValue)&&plValue<0)warnings.push('Plastic limit is negative ('+fmt(plValue,2)+'%) — check inputs.');
+    if(isFinite(llValue)&&llValue<0)warnings.push('Liquid limit is negative ('+fmt(llValue,2)+'%) — check inputs.');
+    lastResult={ll:ll,pl:pl,llPoints:llPoints,plMc:plMc,trend:trend,fit:fit,mode:mode,partialTrend:partialTrend,llValue:llValue,plValue:plValue,piValue:piValue,lsValue:lsValue,spValue:spValue,checkTotal:checkTotal,passing425:passing425,passing075:passing075,warnings:warnings};
     if(TK&&state.info.sampleNo&&isFinite(llValue)&&isFinite(piValue)){
       TK.saveSample(state.info.sampleNo,{ll:String(llValue),pi:String(piValue)});
     }
@@ -498,12 +520,20 @@
   function renderMessage(){
     var r=lastResult,msg=el('message');
     if(!msg)return;
-    if(r.llPoints.length<2)msg.textContent=r.llPoints.length+' valid liquid-limit determination'+(r.llPoints.length===1?'':'s')+' · add another to fit the trend.';
-    else if(!isFinite(r.llValue))msg.textContent='The fitted slope is zero or invalid — check the cone penetration readings.';
-    else if(r.plMc.length===0)msg.textContent='Liquid limit calculated · enter plastic-limit determinations to calculate PI.';
-    else if(r.mode==='custom')msg.textContent=r.llPoints.length+' liquid-limit points · using custom trend coefficients.';
-    else msg.textContent=r.llPoints.length+' liquid-limit points · trend fitted from '+r.llPoints.length+' determinations.';
-    if(r.partialTrend)msg.textContent+=' Enter valid numeric m and b, or clear both for auto-fit.';
+    var text='';
+    if(r.llPoints.length<2)text=r.llPoints.length+' valid liquid-limit determination'+(r.llPoints.length===1?'':'s')+' · add another to fit the trend.';
+    else if(!isFinite(r.llValue))text='The fitted slope is zero or invalid — check the cone penetration readings.';
+    else if(r.plMc.length===0)text='Liquid limit calculated · enter plastic-limit determinations to calculate PI.';
+    else if(r.mode==='custom')text=r.llPoints.length+' liquid-limit points · using custom trend coefficients.';
+    else text=r.llPoints.length+' liquid-limit points · trend fitted from '+r.llPoints.length+' determinations.';
+    if(r.partialTrend)text+=' Enter valid numeric m and b, or clear both for auto-fit.';
+    if(r.warnings&&r.warnings.length){
+      text+='  WARNING: '+r.warnings.join(' ');
+      msg.className='hint bad-text';
+    }else{
+      msg.className='hint';
+    }
+    msg.textContent=text;
   }
 
   /* ---------- chart ---------- */
@@ -615,7 +645,7 @@
     var roles=[
       ['Prepared by:',info.testedBy,'Assistant Materials Technician',d(info.dateTested)],
       ['Checked by:',info.checkedBy,"Consultant's Materials Technician",d(info.dateTested)],
-      ['Verified by:',info.verifiedBy||info.checkedBy,"Consultant's Materials Engineer",d(info.dateTested)]
+      ['Verified by:',info.verifiedBy||'',"Consultant's Materials Engineer",d(info.dateTested)]
     ];
     return '<div class="rpt-sign">'+roles.map(function(x){
       return '<div><div class="role">'+x[0]+'</div><div class="line">'+(x[3]?' '+x[3]:'')+'</div><div>'+esc(x[1]||'')+'</div><div class="line"></div><div class="title">'+x[2]+'</div></div>';
@@ -669,7 +699,8 @@
       '<tr><td class="lbl">Air dried</td><td>'+value(p.airDriedTemp)+' ℃</td></tr>'+
       '<tr><td class="lbl">Oven dried</td><td>'+value(p.ovenDriedTemp)+' ℃</td></tr>'+
       '<tr><td class="lbl">Washed (0.425)</td><td>Yes</td></tr>'+
-      '<tr><td class="lbl">Proportion retained on 425µm sieve</td><td>'+value(p.passing075)+' %</td></tr>'+
+      '<tr><td class="lbl">Proportion passing 0.425 mm sieve</td><td>'+value(p.passing425)+' %</td></tr>'+
+      '<tr><td class="lbl">Proportion passing 0.075 mm sieve</td><td>'+value(p.passing075)+' %</td></tr>'+
       '</tbody></table>';
     h+='<table class="rpt rpt-tight"><tbody>'+
       '<tr><td class="lbl" colspan="2">Atterberg limits %</td></tr>'+
@@ -754,7 +785,7 @@
     if(t.getAttribute('data-info')){
       var key=t.getAttribute('data-info');
       state.info[key]=t.value;
-      if(TK&&key==='sampleNo'){applyLinkedSample();syncInputs();}
+      if(TK&&key==='sampleNo'){syncInputs();}
       syncSignatures();saveSoon();return;
     }
     if(t.getAttribute('data-prep')){state.prep[t.getAttribute('data-prep')]=t.value;calc();saveSoon();return;}
@@ -797,7 +828,7 @@
     document.addEventListener('input',onInput);
     if(el('sampleOverride'))el('sampleOverride').addEventListener('change',function(){
       state.info.sampleOverride=this.checked?'1':'';
-      applyLinkedSample();syncInputs();saveSoon();
+      syncInputs();saveSoon();
     });
     document.addEventListener('themechange',function(){drawAll(false);});
     window.addEventListener('afterprint',function(){drawAll(false);});
